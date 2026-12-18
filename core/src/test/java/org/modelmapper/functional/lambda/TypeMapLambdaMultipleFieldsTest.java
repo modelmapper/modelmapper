@@ -56,6 +56,29 @@ public class TypeMapLambdaMultipleFieldsTest extends AbstractTest {
     }
   }
 
+  static class BooleanSrc {
+    public boolean isEmpty() {
+      return false;
+    }
+
+    public Boolean getEmpty() {
+      return null;
+    }
+  }
+
+  static class BooleanDest {
+    private Boolean flag = true;
+    private Boolean empty = true;
+
+    public void setFlag(Boolean flag) {
+      this.flag = flag;
+    }
+
+    public void setEmpty(Boolean empty) {
+      this.empty = empty;
+    }
+  }
+
   @BeforeMethod
   public void setUp() {
     modelMapper = new ModelMapper();
@@ -86,6 +109,18 @@ public class TypeMapLambdaMultipleFieldsTest extends AbstractTest {
     Dest dest = typeMap.map(new Src("foo", 3));
     assertEquals(dest.destText, "foo");
     assertEquals(dest.destNumber, 3);
+  }
+
+  public void shouldUseExplicitGettersWithSamePropertyName() {
+    TypeMap<BooleanSrc, BooleanDest> typeMap = modelMapper.emptyTypeMap(BooleanSrc.class, BooleanDest.class);
+    typeMap.addMappings(mapping -> {
+      mapping.map(BooleanSrc::isEmpty, BooleanDest::setFlag);
+      mapping.map(BooleanSrc::getEmpty, BooleanDest::setEmpty);
+    });
+
+    BooleanDest dest = typeMap.map(new BooleanSrc());
+    assertEquals(dest.flag, Boolean.FALSE);
+    assertNull(dest.empty);
   }
 
   public void shouldAddMappingWithConverter() {
