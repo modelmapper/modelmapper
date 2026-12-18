@@ -117,8 +117,7 @@ class PropertyReferenceCollector {
     if (PropertyInfoResolver.ACCESSORS.isValid(method)) {
       String propertyName = config.getSourceNameTransformer().transform(method.getName(),
           NameableType.METHOD);
-      accessors.add(PropertyInfoRegistry.accessorFor(type, method, config,
-          propertyName));
+      accessors.add(new MethodAccessor(type, method, propertyName));
     } else
       errors.addMessage("Illegal SourceGetter method: %s.%s", type.getName(), method.getName());
   }
