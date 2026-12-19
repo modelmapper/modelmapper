@@ -1,9 +1,12 @@
 package org.modelmapper.internal.util;
 
 import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
@@ -46,10 +49,18 @@ public final class MappingContextHelper {
       return context.getMappingEngine().createDestination(context);
   }
 
+  // A parameterized map entry inherits the map property's metadata, not its type arguments.
+  public static boolean isMapEntry(MappingContext<?, ?> context) {
+    MappingContext<?, ?> parent = context.getParent();
+    return parent != null && Map.class.isAssignableFrom(parent.getDestinationType())
+        && context.getMapping() == parent.getMapping()
+        && context.getGenericDestinationType() instanceof ParameterizedType;
+  }
+
   public static Class<?> resolveDestinationGenericType(MappingContext<?, ?> context) {
     Mapping mapping = context.getMapping();
 
-    if (mapping instanceof PropertyMapping) {
+    if (mapping instanceof PropertyMapping && !isMapEntry(context)) {
       PropertyInfo destInfo = mapping.getLastDestinationProperty();
       Class<?> elementType = TypeResolver.resolveRawArgument(destInfo.getGenericType(),
           destInfo.getInitialType());
@@ -57,8 +68,18 @@ public final class MappingContextHelper {
         return elementType;
     }
 
-    if (context.getGenericDestinationType() instanceof ParameterizedType)
-      return Types.rawTypeFor(((ParameterizedType) context.getGenericDestinationType()).getActualTypeArguments()[0]);
+    if (context.getGenericDestinationType() instanceof ParameterizedType) {
+      Type element = ((ParameterizedType) context.getGenericDestinationType())
+          .getActualTypeArguments()[0];
+      if (element instanceof TypeVariable<?> && mapping instanceof PropertyMapping
+          && isMapEntry(context)) {
+        Class<?> resolved = TypeResolver.resolveRawClass(element,
+            mapping.getLastDestinationProperty().getInitialType());
+        if (resolved != TypeResolver.Unknown.class)
+          return resolved;
+      }
+      return Types.rawTypeFor(element);
+    }
 
     return Object.class;
   }

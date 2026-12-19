@@ -9,12 +9,16 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
+import org.modelmapper.Converter;
 import org.modelmapper.ModelMapper;
+import org.modelmapper.TypeToken;
 import org.modelmapper.spi.ConditionalConverter.MatchResult;
+import org.modelmapper.spi.MappingContext;
 import org.testng.annotations.Test;
 
 /**
@@ -157,6 +161,81 @@ public class MapConverterTest extends AbstractConverterTest {
     assertTrue(mixed.keySet().iterator().next() == 1l);
     assertTrue(mixed.values().iterator().next() instanceof String);
     assertTrue(mixed.values().iterator().next().equals("2"));
+  }
+
+  static class NestedSource {
+    Map<String, List<String>> items = Collections.singletonMap("1", Collections.singletonList("42"));
+    Map<String, Map<String, String>> groups =
+        Collections.singletonMap("a", Collections.singletonMap("2", "3"));
+
+    public Map<String, List<String>> getItems() {
+      return items;
+    }
+  }
+
+  static class NestedDestination {
+    Map<Integer, List<Integer>> items;
+    Map<String, Map<Integer, Long>> groups;
+
+    public void setItems(Map<Integer, List<Integer>> items) {
+      this.items = items;
+    }
+  }
+
+  public void shouldConvertNestedMapProperties() {
+    NestedDestination dest = modelMapper.map(new NestedSource(), NestedDestination.class);
+
+    assertEquals(dest.items.get(1), Collections.singletonList(42));
+    assertEquals(dest.groups.get("a"), Collections.singletonMap(2, 3L));
+  }
+
+  public void shouldRetainPropertyMetadataInTypedChildContexts() {
+    Converter<Map<String, List<String>>, Map<Integer, List<Integer>>> converter = context -> {
+      MappingContext<List<String>, List<Integer>> child = context.create(context.getSource().get("1"),
+          new TypeToken<List<Integer>>() {}.getType());
+      assertEquals(child.getMapping().getLastDestinationProperty().getName(), "items");
+      return Collections.singletonMap(1, child.getMappingEngine().map(child));
+    };
+    modelMapper.createTypeMap(NestedSource.class, NestedDestination.class)
+        .addMappings(m -> m.using(converter).map(NestedSource::getItems, NestedDestination::setItems));
+
+    NestedDestination dest = modelMapper.map(new NestedSource(), NestedDestination.class);
+    assertEquals(dest.items.get(1), Collections.singletonList(42));
+  }
+
+  static class AmountSource {
+    public Map<String, Map<String, Long>> getGroups() {
+      return Collections.singletonMap("a", Collections.singletonMap("b", 9007199254740993L));
+    }
+
+    public Map<String, List<Long>> getItems() {
+      return Collections.singletonMap("a", Collections.singletonList(9007199254740993L));
+    }
+  }
+
+  static class Amounts<T extends Number> {
+    Map<String, Map<String, T>> groups;
+
+    public void setGroups(Map<String, Map<String, T>> groups) {
+      this.groups = groups;
+    }
+
+    Map<String, List<T>> items;
+
+    public void setItems(Map<String, List<T>> items) {
+      this.items = items;
+    }
+  }
+
+  static class LongAmounts extends Amounts<Long> {
+  }
+
+  public void shouldResolveNestedMapElementsAgainstThePropertyOwner() {
+    ModelMapper mapper = new ModelMapper();
+    mapper.addConverter(c -> c.getSource().doubleValue(), Long.class, Number.class);
+    LongAmounts dest = mapper.map(new AmountSource(), LongAmounts.class);
+    assertEquals(dest.items.get("a").get(0).longValue(), 9007199254740993L);
+    assertEquals(dest.groups.get("a").get("b").longValue(), 9007199254740993L);
   }
 
   public void testMatches() {
