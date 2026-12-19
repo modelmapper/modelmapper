@@ -54,8 +54,8 @@ class MapConverter implements ConditionalConverter<Map<?, ?>, Map<Object, Object
     if (mapType instanceof ParameterizedType) {
       Type[] elementTypes = ((ParameterizedType) mapType).getActualTypeArguments();
       if (elementTypes.length == 2) {
-        keyElementType = elementType(elementTypes[0], mapping);
-        valueElementType = elementType(elementTypes[1], mapping);
+        keyElementType = elementType(elementTypes[0], context);
+        valueElementType = elementType(elementTypes[1], context);
       }
     }
 
@@ -78,10 +78,13 @@ class MapConverter implements ConditionalConverter<Map<?, ?>, Map<Object, Object
     return destination;
   }
 
-  private Type elementType(Type type, Mapping mapping) {
+  private Type elementType(Type type, MappingContext<?, ?> context) {
+    Mapping mapping = context.getMapping();
     if (!(mapping instanceof PropertyMapping))
       return type;
-    Class<?> raw = TypeResolver.resolveRawClass(type, Map.class);
+    Class<?> owner = MappingContextHelper.isMapEntry(context)
+        ? mapping.getLastDestinationProperty().getInitialType() : Map.class;
+    Class<?> raw = TypeResolver.resolveRawClass(type, owner);
     if (type instanceof ParameterizedType
         && (Collection.class.isAssignableFrom(raw) || Map.class.isAssignableFrom(raw)))
       return type;

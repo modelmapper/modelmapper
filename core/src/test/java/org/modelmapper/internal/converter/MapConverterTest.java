@@ -203,6 +203,41 @@ public class MapConverterTest extends AbstractConverterTest {
     assertEquals(dest.items.get(1), Collections.singletonList(42));
   }
 
+  static class AmountSource {
+    public Map<String, Map<String, Long>> getGroups() {
+      return Collections.singletonMap("a", Collections.singletonMap("b", 9007199254740993L));
+    }
+
+    public Map<String, List<Long>> getItems() {
+      return Collections.singletonMap("a", Collections.singletonList(9007199254740993L));
+    }
+  }
+
+  static class Amounts<T extends Number> {
+    Map<String, Map<String, T>> groups;
+
+    public void setGroups(Map<String, Map<String, T>> groups) {
+      this.groups = groups;
+    }
+
+    Map<String, List<T>> items;
+
+    public void setItems(Map<String, List<T>> items) {
+      this.items = items;
+    }
+  }
+
+  static class LongAmounts extends Amounts<Long> {
+  }
+
+  public void shouldResolveNestedMapElementsAgainstThePropertyOwner() {
+    ModelMapper mapper = new ModelMapper();
+    mapper.addConverter(c -> c.getSource().doubleValue(), Long.class, Number.class);
+    LongAmounts dest = mapper.map(new AmountSource(), LongAmounts.class);
+    assertEquals(dest.items.get("a").get(0).longValue(), 9007199254740993L);
+    assertEquals(dest.groups.get("a").get("b").longValue(), 9007199254740993L);
+  }
+
   public void testMatches() {
     assertEquals(converter.match(HashMap.class, TreeMap.class), MatchResult.FULL);
     assertEquals(converter.match(Map.class, HashMap.class), MatchResult.FULL);
