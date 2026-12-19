@@ -17,6 +17,7 @@ package org.modelmapper.internal.converter;
 
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -24,12 +25,11 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 
 import net.jodah.typetools.TypeResolver;
-import net.jodah.typetools.TypeResolver.Unknown;
 
+import org.modelmapper.internal.util.MappingContextHelper;
 import org.modelmapper.spi.ConditionalConverter;
 import org.modelmapper.spi.Mapping;
 import org.modelmapper.spi.MappingContext;
-import org.modelmapper.spi.PropertyInfo;
 import org.modelmapper.spi.PropertyMapping;
 
 /**
@@ -49,18 +49,14 @@ class MapConverter implements ConditionalConverter<Map<?, ?>, Map<Object, Object
 
     Type keyElementType = Object.class;
     Type valueElementType = Object.class;
-    if (mapping instanceof PropertyMapping) {
-      PropertyInfo destInfo = mapping.getLastDestinationProperty();
-      Class<?>[] elementTypes = TypeResolver.resolveRawArguments(destInfo.getGenericType(),
-          Map.class);
-      if (elementTypes != null && elementTypes.length == 2) {
-        keyElementType = elementTypes[0] == Unknown.class ? Object.class : elementTypes[0];
-        valueElementType = elementTypes[1] == Unknown.class ? Object.class : elementTypes[1];
+    Type mapType = mapping instanceof PropertyMapping && !MappingContextHelper.isMapEntry(context)
+        ? mapping.getLastDestinationProperty().getGenericType() : context.getGenericDestinationType();
+    if (mapType instanceof ParameterizedType) {
+      Type[] elementTypes = ((ParameterizedType) mapType).getActualTypeArguments();
+      if (elementTypes.length == 2) {
+        keyElementType = elementType(elementTypes[0], mapping);
+        valueElementType = elementType(elementTypes[1], mapping);
       }
-    } else if (context.getGenericDestinationType() instanceof ParameterizedType) {
-      Type[] elementTypes = ((ParameterizedType) context.getGenericDestinationType()).getActualTypeArguments();
-      keyElementType = elementTypes[0];
-      valueElementType = elementTypes[1];
     }
 
     for (Entry<?, ?> entry : source.entrySet()) {
@@ -80,6 +76,16 @@ class MapConverter implements ConditionalConverter<Map<?, ?>, Map<Object, Object
     }
 
     return destination;
+  }
+
+  private Type elementType(Type type, Mapping mapping) {
+    if (!(mapping instanceof PropertyMapping))
+      return type;
+    Class<?> raw = TypeResolver.resolveRawClass(type, Map.class);
+    if (type instanceof ParameterizedType
+        && (Collection.class.isAssignableFrom(raw) || Map.class.isAssignableFrom(raw)))
+      return type;
+    return raw == TypeResolver.Unknown.class ? Object.class : raw;
   }
 
   public MatchResult match(Class<?> sourceType, Class<?> destinationType) {
