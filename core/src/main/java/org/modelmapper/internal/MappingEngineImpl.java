@@ -181,6 +181,8 @@ public class MappingEngineImpl implements MappingEngine {
 
   @SuppressWarnings("unchecked")
   private <S, D> void propertyMap(Mapping mapping, MappingContextImpl<S, D> context) {
+    if (mapping instanceof PropertyMappingImpl && context.getTypeMap().getPropertyConverter() == null)
+      mapping = ((PropertyMappingImpl) mapping).resolveNestedConverter(typeMapStore);
     MappingImpl mappingImpl = (MappingImpl) mapping;
     String propertyPath = context.destinationPath + mappingImpl.getPath();
     if (context.isShaded(propertyPath))

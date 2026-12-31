@@ -19,8 +19,10 @@ import java.util.ArrayList;
 import java.util.List;
 import org.modelmapper.Converter;
 import org.modelmapper.Provider;
+import org.modelmapper.TypeMap;
 import org.modelmapper.internal.ExplicitMappingBuilder.MappingOptions;
 import org.modelmapper.internal.util.Strings;
+import org.modelmapper.spi.Mapping;
 import org.modelmapper.spi.PropertyInfo;
 import org.modelmapper.spi.PropertyMapping;
 
@@ -72,6 +74,38 @@ class PropertyMappingImpl extends MappingImpl implements PropertyMapping {
     sourceAccessors.addAll(mergedAccessors);
     sourceAccessors.addAll(mapping.sourceAccessors);
     cyclic = mapping.cyclic;
+  }
+
+  /**
+   * A parent TypeMap can have flattened this property before the child TypeMap was registered.
+   * Only reuse a converter for the same accessor and mutator, keeping the parent's full path.
+   */
+  PropertyMappingImpl resolveNestedConverter(TypeMapStore store) {
+    List<? extends PropertyInfo> destinations = getDestinationProperties();
+    int depth = sourceAccessors.size();
+    if (depth < 2 || depth != destinations.size() || isExplicit() || converter != null || cyclic)
+      return this;
+
+    for (int i = 0; i < depth - 1; i++)
+      if (!sourceAccessors.get(i).getName().equals(destinations.get(i).getName()))
+        return this;
+
+    TypeMap<?, ?> child = store.get(sourceAccessors.get(depth - 2).getType(),
+        destinations.get(depth - 2).getType(), null);
+    if (!(child instanceof TypeMapImpl) || child.getConverter() != null)
+      return this;
+
+    Mapping mapping = ((TypeMapImpl<?, ?>) child)
+        .mappingFor(getLastDestinationProperty().getName() + ".");
+    if (!(mapping instanceof PropertyMappingImpl) || mapping.getConverter() == null)
+      return this;
+
+    PropertyMappingImpl nested = (PropertyMappingImpl) mapping;
+    if (!nested.isExplicit() || nested.sourceAccessors.size() != 1
+        || !nested.getLastSourceProperty().equals(getLastSourceProperty())
+        || !nested.getLastDestinationProperty().equals(getLastDestinationProperty()))
+      return this;
+    return new PropertyMappingImpl(sourceAccessors, destinations, nested.getOptions());
   }
 
   @Override
