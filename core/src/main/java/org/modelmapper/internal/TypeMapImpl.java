@@ -373,12 +373,10 @@ class TypeMapImpl<S, D> implements TypeMap<S, D> {
     return mapping != null && mapping.isSkipped();
   }
 
-  /**
-   * Used by ImplicitMappingBuilder to determine if a mapping for the {@code path} already exists.
-   * No need to synchronize here since the TypeMap is not exposed publicly yet.
-   */
   Mapping mappingFor(String path) {
-    return mappings.get(path);
+    synchronized (mappings) {
+      return mappings.get(path);
+    }
   }
 
   boolean isFullMatching() {
