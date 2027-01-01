@@ -15,6 +15,7 @@
  */
 package org.modelmapper.internal;
 
+import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
@@ -83,7 +84,27 @@ interface PropertyInfoResolver<M extends Member, PI extends PropertyInfo> {
   static abstract class DefaultPropertyResolver<M extends Member, PI extends PropertyInfo>
       implements PropertyInfoResolver<M, PI> {
     public boolean isValid(M member) {
-      return !Modifier.isStatic(member.getModifiers()) && !member.isSynthetic();
+      return !Modifier.isStatic(member.getModifiers()) && !member.isSynthetic()
+          && !(member instanceof Method && isGroovyMetaClassMethod((Method) member));
+    }
+
+    // Groovy does not always mark its runtime accessors as synthetic.
+    private boolean isGroovyMetaClassMethod(Method method) {
+      Class<?> type;
+      if (method.getName().equals("getMetaClass") && method.getParameterCount() == 0)
+        type = method.getReturnType();
+      else if (method.getName().equals("setMetaClass") && method.getParameterCount() == 1
+          && method.getReturnType() == void.class)
+        type = method.getParameterTypes()[0];
+      else
+        return false;
+
+      if (!type.getName().equals("groovy.lang.MetaClass"))
+        return false;
+      for (Annotation annotation : method.getDeclaredAnnotations())
+        if (annotation.annotationType().getName().equals("groovy.transform.Internal"))
+          return true;
+      return false;
     }
   }
 
