@@ -15,8 +15,10 @@
  */
 package org.modelmapper.internal;
 
+import java.lang.annotation.Annotation;
 import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Member;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -157,6 +159,7 @@ final class PropertyInfoSetResolver {
     for (M member : resolveRequest.propertyResolver.membersFor(type)) {
       if (canAccessMember(member, resolveRequest.accessLevel)
           && resolveRequest.propertyResolver.isValid(member)
+          && !(member instanceof Method && isGroovyMetaClassMethod((Method) member))
           && resolveRequest.namingConvention.applies(member.getName(), resolveRequest.propertyType)) {
         String name = resolveRequest.nameTransformer.transform(member.getName(),
             PropertyType.FIELD.equals(resolveRequest.propertyType) ? NameableType.FIELD
@@ -176,6 +179,25 @@ final class PropertyInfoSetResolver {
     }
 
     return properties;
+  }
+
+  // Skip Groovy runtime accessors during discovery, but allow explicit mappings.
+  private static boolean isGroovyMetaClassMethod(Method method) {
+    Class<?> type;
+    if (method.getName().equals("getMetaClass") && method.getParameterCount() == 0)
+      type = method.getReturnType();
+    else if (method.getName().equals("setMetaClass") && method.getParameterCount() == 1
+        && method.getReturnType() == void.class)
+      type = method.getParameterTypes()[0];
+    else
+      return false;
+
+    if (!type.getName().equals("groovy.lang.MetaClass"))
+      return false;
+    for (Annotation annotation : method.getDeclaredAnnotations())
+      if (annotation.annotationType().getName().equals("groovy.transform.Internal"))
+        return true;
+    return false;
   }
 
   @SuppressWarnings("unchecked")

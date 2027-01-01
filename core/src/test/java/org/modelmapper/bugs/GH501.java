@@ -6,6 +6,7 @@ import static org.testng.Assert.assertTrue;
 import java.lang.annotation.Annotation;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.lang.reflect.Method;
 
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.annotation.AnnotationDescription;
@@ -36,7 +37,7 @@ public class GH501 {
     }
   }
 
-  public void shouldIgnoreInheritedGroovyInfrastructure() {
+  private static Class<?> groovyDto() {
     // Reproduce Groovy's non-synthetic accessors without requiring Groovy on the classpath.
     ByteBuddy byteBuddy = new ByteBuddy();
     Class<? extends Annotation> internal = byteBuddy.makeAnnotation().name("groovy.transform.Internal")
@@ -53,14 +54,38 @@ public class GH501 {
         .defineMethod("getMetaClass", metaClass, Visibility.PUBLIC)
         .intercept(StubMethod.INSTANCE).annotateMethod(marker)
         .make().load(metaClass.getClassLoader()).getLoaded();
-    Class<?> item = byteBuddy.subclass(base).name("example.ItemDto")
+    return byteBuddy.subclass(base).name("example.ItemDto")
         .defineMethod("setName", void.class, Visibility.PUBLIC).withParameters(String.class)
         .intercept(StubMethod.INSTANCE).make().load(base.getClassLoader()).getLoaded();
+  }
 
+  public void shouldIgnoreInheritedGroovyInfrastructure() {
+    Class<?> item = groovyDto();
     ModelMapper mapper = new ModelMapper();
     mapper.getConfiguration().setMatchingStrategy(MatchingStrategies.STRICT);
     mapper.createTypeMap(Request.class, item).validate();
     assertTrue(mapper.createTypeMap(item, Bean.class).getMappings().isEmpty());
+  }
+
+  public void shouldAllowExplicitGroovyAccessors() throws Exception {
+    Class<?> item = groovyDto();
+    Method getter = item.getMethod("getMetaClass");
+    Method setter = item.getMethod("setMetaClass", getter.getReturnType());
+    ModelMapper mapper = new ModelMapper();
+    mapper.createTypeMap(Request.class, item)
+        .addMappings(mapping -> mapping.skip((dest, value) -> invoke(setter, dest, value)))
+        .validate();
+    mapper.emptyTypeMap(item, Bean.class)
+        .addMapping(source -> invoke(getter, source), Bean::setMetaClass)
+        .validate();
+  }
+
+  private static Object invoke(Method method, Object target, Object... args) {
+    try {
+      return method.invoke(target, args);
+    } catch (ReflectiveOperationException e) {
+      throw new AssertionError(e);
+    }
   }
 
   public void shouldStillMapUserDefinedMetaClass() {
